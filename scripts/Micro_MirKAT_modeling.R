@@ -1,130 +1,143 @@
-# Packages
-library(phyloseq)
-library(vegan)
-library(MiRKAT)        # for D2K to convert distance -> kernel
-# remotes::install_github("hk1785/GLMM-MiRKAT")
-library(GLMMMiRKAT)
+#Rarefaction
+
+#USE DIFFERENT PS OBJECT FOR AMR/MICRO/SNV
+#AMR- data_micro.ps
+#Micro- data_micro.ps
+#SNV- 
+#Not using SNV for publication, so not necessary per PM 7/16/2024
 
 
-Fecal_data_micro.ps <- subset_samples(
-  data_micro.ps,
-  sample_type == "Fecal" & !(timepoint %in% c("Final_Washout")) # ,"Start"
+# Extract the OTU table as a matrix
+otu_mat <- as(otu_table(data_micro.ps), "matrix")
+
+# Ensure that samples are rows and OTUs are columns
+if (taxa_are_rows(data_micro.ps)) {
+  otu_mat <- t(otu_mat)
+}
+
+# Subset Fecal Samples
+fecal_subset <- subset_samples(data_micro.ps, sample_type == "Fecal")
+otu_mat_fecal <- as(otu_table(fecal_subset), "matrix")
+
+# Ensure that samples are rows and OTUs are columns for the subset
+if (taxa_are_rows(fecal_subset)) {
+  otu_mat_fecal <- t(otu_mat_fecal)
+}
+
+# Compute the rarefaction curves for fecal samples
+rarecurves_fecal <- rarecurve(otu_mat_fecal, step = 50, sample = min(rowSums(otu_mat_fecal)), label = FALSE)
+
+# Initialize an empty data frame to collect the results for fecal samples
+rarecurve_df_fecal <- data.frame(Sample = character(), Reads = integer(), Species = numeric(), stringsAsFactors = FALSE)
+
+# Extract rarefaction curve data for fecal samples
+for (i in seq_along(rarecurves_fecal)) {
+  curve <- rarecurves_fecal[[i]]
+  subsamples <- attr(curve, "Subsample")
+  species_counts <- as.numeric(curve)
+  sample_name <- if (is.null(names(rarecurves_fecal)[i])) paste("Sample", i) else names(rarecurves_fecal)[i]
+  
+  # Create a temporary data frame for the current sample
+  temp_df <- data.frame(Sample = rep(sample_name, length(subsamples)), Reads = subsamples, Species = species_counts)
+  # Combine with the main data frame
+  rarecurve_df_fecal <- rbind(rarecurve_df_fecal, temp_df)
+}
+
+# Apply a cutoff to filter reads up to 150,000
+#Four samples had more than 150,000 reads
+cutoff_reads <- 150000
+rarecurve_df_fecal_filtered <- rarecurve_df_fecal[rarecurve_df_fecal$Reads <= cutoff_reads, ]
+
+# Create the rarefaction curve plot for fecal samples with cutoff
+Micro_fecal <- ggplot(rarecurve_df_fecal_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
+  geom_line() +
+  theme_minimal() +
+  labs(
+    title = "Fecal Samples",
+    x = "Number of Reads",
+    y = "Unique ASVs"
+  ) +
+  theme(legend.position = "none")
+Micro_fecal
+
+
+
+
+#Now Beef Samples
+
+# Subset Beef Samples
+beef_subset <- subset_samples(data_micro.ps, sample_type == "Beef sample")
+otu_mat_beef <- as(otu_table(beef_subset), "matrix")
+
+# Ensure that samples are rows and OTUs are columns for the subset
+if (taxa_are_rows(beef_subset)) {
+  otu_mat_beef <- t(otu_mat_beef)
+}
+
+# Compute the rarefaction curve
+rarecurves_beef <- rarecurve(otu_mat_beef, step = 50, sample = min(rowSums(otu_mat_beef)), label = FALSE)
+
+#empty data frame to collect the results for beef samples
+rarecurve_df_beef <- data.frame(Sample = character(), Reads = integer(), Species = numeric(), stringsAsFactors = FALSE)
+
+# Extract rarefaction curve data
+for (i in seq_along(rarecurves_beef)) {
+  curve <- rarecurves_beef[[i]]
+  subsamples <- attr(curve, "Subsample")
+  species_counts <- as.numeric(curve)
+  sample_name <- if (is.null(names(rarecurves_beef)[i])) paste("Sample", i) else names(rarecurves_beef)[i]
+  
+  # Create a temporary data frame
+  temp_df <- data.frame(Sample = rep(sample_name, length(subsamples)), Reads = subsamples, Species = species_counts)
+  # Combine with the main data frame
+  rarecurve_df_beef <- rbind(rarecurve_df_beef, temp_df)
+}
+
+# Apply a cutoff to filter reads up to 2e5
+cutoff_reads <- 150000
+rarecurve_df_beef_filtered <- rarecurve_df_beef[rarecurve_df_beef$Reads <= cutoff_reads, ]
+
+# Create the rarefaction curve plot for beef samples with cutoff
+Micro_beef <- ggplot(rarecurve_df_beef_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
+  geom_line() +
+  theme_minimal() +
+  labs(
+    title = "Beef Samples",
+    x = "Number of Reads",
+    y = "Unique ASVs"
+  ) +
+  theme(legend.position = "none")
+Micro_beef
+
+#Now, plot together in a panel
+#Combine plots into panel for publication
+# Combine the "Micro_fecal" and "Micro_beef" plots side by side without the legend
+micro_combined <- plot_grid(
+  Micro_fecal + theme(legend.position = "none"), 
+  Micro_beef + theme(legend.position = "none"), 
+  ncol = 2
 )
 
-# (optional) drop zero-sum taxa left behind
-Fecal_data_micro.ps <- prune_taxa(taxa_sums(Fecal_data_micro.ps) > 0, Fecal_data_micro.ps)
-
-
-# 1) Get metadata (make sure these are factors with the intended baselines)
-df <- data.frame(sample_data(Fecal_data_micro.ps))
-df$trt             <- factor(df$trt)               # outcome (e.g., 0/1 or two-level factor)
-df$timepoint  <- factor(df$timepoint)
-df$Timepoint <- factor(df$Timepoint)
-df$treatment_order <- factor(df$treatment_order)
-df$participant_id  <- factor(df$participant_id)
-
-
-# (If trt is binary, set y to 0/1; if it has >2 levels, see note below)
-y <- as.numeric(df$trt) - 1  # baseline = first level in df$trt
-
-# 2) Build a distance and convert to a kernel
-D <- phyloseq::distance(Fecal_data_micro.ps, method = "bray")
-labs <- rownames(as.matrix(D))
-df   <- df[labs, , drop = FALSE]             # align to distance order
-K    <- MiRKAT::D2K(as.matrix(D))            # distance -> kernel
-
-# 3) Covariates (no intercept column for X)
-X <- model.matrix(~ timepoint, data = df)[, -1, drop = FALSE]
-
-# 4) GLMM-MiRKAT (random intercepts via id)
-set.seed(1)
-fit <- MiRKAT::GLMMMiRKAT(
-  y      = y,
-  X      = X,
-  Ks     = K,                        # or list(K1, K2, ...) if multiple kernels
-  id     = df$participant_id,        # random intercept for subject
-  model  = "binomial",               # "gaussian" if y is continuous; "poisson" for counts
-  slope  = FALSE,                    # random intercept only
-  nperm  = 5000                      # (not n.perm)
+# Add a title above the combined plots
+micro_final <- plot_grid(
+  ggdraw() + draw_label("Microbiome Rarefaction Curves", size = 18),
+  micro_combined,
+  ncol = 1,
+  rel_heights = c(0.1, 1)
 )
 
-fit$p_values      # kernel-specific p-value(s)
-# 0.3007399 6Dec2025, only timepoint
-#0.1655669 03Dec2025
+# Display the final plot
+micro_final
 
 
-### Treatment order ####
-
-# (If trt is binary, set y to 0/1; if it has >2 levels, see note below)
-y <- as.numeric(df$treatment_order) - 1  # baseline = first level in df$trt
-
-# 2) Build a distance and convert to a kernel
-D <- phyloseq::distance(Fecal_data_micro.ps, method = "bray")
-labs <- rownames(as.matrix(D))
-df   <- df[labs, , drop = FALSE]             # align to distance order
-K    <- MiRKAT::D2K(as.matrix(D))            # distance -> kernel
-
-# 3) Covariates (no intercept column for X)
-X <- model.matrix(~ Timepoint * treatment_order, data = df)[, -1, drop = FALSE]
-
-# 4) GLMM-MiRKAT (random intercepts via id)
-set.seed(1)
-trt_order_fit <- fit <- MiRKAT::GLMMMiRKAT(
-  y      = y,
-  X      = X,
-  Ks     = K,                        # or list(K1, K2, ...) if multiple kernels
-  id     = df$participant_id,        # random intercept for subject
-  model  = "binomial",               # "gaussian" if y is continuous; "poisson" for counts
-  slope  = FALSE,                    # random intercept only
-  nperm  = 5000                      # (not n.perm)
-)
-
-trt_order_fit$p_values      # kernel-specific p-value(s)
-#0.1655669 03Dec2025
-
-
-## Beef sample microbiome ####
-Beef_AMR_data.ps <- subset_samples(data_micro.ps, sample_type == "Meat Rinsate" )
-
-# (optional) drop zero-sum taxa left behind
-Beef_AMR_data.ps <- prune_taxa(taxa_sums(Beef_AMR_data.ps) > 0, Beef_AMR_data.ps)
-
-#Beef_AMR_data.ps <- subset_samples(Beef_AMR_data.ps,!(Participant_ID %in% c("113", "115", "117", "118", "135")))
-Beef_AMR_data.ps <- prune_taxa(taxa_sums(Beef_AMR_data.ps) > 0, Beef_AMR_data.ps)
-
-# 1) Get metadata (make sure these are factors with the intended baselines)
-df <- data.frame(sample_data(Beef_AMR_data.ps))
-df$trt             <- factor(df$trt)               # outcome (e.g., 0/1 or two-level factor)
-df$timepoint  <- factor(df$timepoint)
-df$Timepoint <- factor(df$Timepoint)
-df$treatment_order <- factor(df$treatment_order)
-df$participant_id  <- factor(df$participant_id)
-
-
-
-# (If trt_id is binary, set y to 0/1; if it has >2 levels, see note below)
-y <- as.numeric(df$trt) - 1  # baseline = first level in df$trt_id
-
-# 2) Build a distance and convert to a kernel
-D <- phyloseq::distance(Beef_AMR_data.ps, method = "bray")
-labs <- rownames(as.matrix(D))
-df   <- df[labs, , drop = FALSE]             # align to distance order
-K    <- MiRKAT::D2K(as.matrix(D))            # distance -> kernel
-
-
-
-# 4) GLMM-MiRKAT (random intercepts via id)
-set.seed(1)
-fit <- MiRKAT::MiRKAT(
-  y        = y,
-  X        = NULL,
-  Ks       = K,
-  out_type = "D"   # "D" for dichotomous/binary
-)
-
-fit$p_values      # kernel-specific p-value(s)  
-# 0.790242 with "Start" sampling times, Treatment as outcome 
-
-#0.4621076 Nov 22 MM
-#fit$omnibus_p     # omnibus p-value if you passed multiple Ks
-
+#Secondary curve with individual sample labels because the beef plot has some interesting curves
+Micro_beef <- ggplot(rarecurve_df_beef, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
+  geom_line() +
+  geom_text_repel(aes(label = Sample), 
+                  size = 3) +
+  theme_minimal() +
+  labs(title = "Microbiome Rarefaction Curve (Beef Samples)", 
+       x = "Number of Reads", 
+       y = "Unique Species") +
+  theme(legend.position = "none")
+Micro_beef

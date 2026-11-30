@@ -1,89 +1,75 @@
-read_depths <- sample_sums(AMR_data.ps)
+# HFT ANCOMBC
+set.seed(123)
+library(ANCOMBC)
+library(microbiome)
+library(dplyr)
+library(stringr)
+library(cowplot)
 
-# Summary statistics
-summary(read_depths)
+###
+##### Start ANCOMBC - Fecal samples, comparing by Combined_order #####
+###
 
-# More specific calculations
-median_read_depth <- median(read_depths) #320988
-min_read_depth <- min(read_depths) #4704
-max_read_depth <- max(read_depths) #922839
-mean_read_depth <- mean(read_depths) #313367
-sd_read_depth <- sd(read_depths) #183357
-
-# Print results
-cat("Median Read Depth:", median_read_depth, "\n")
-cat("Min Read Depth:", min_read_depth, "\n")
-cat("Max Read Depth:", max_read_depth, "\n")
-cat("Mean Read Depth:", mean_read_depth, "\n")
-cat("Standard Deviation of Read Depth:", sd_read_depth, "\n")
-
-# Create a histogram
-ggplot(data.frame(Read_Depth = read_depths), aes(x = Read_Depth)) +
-  geom_histogram(binwidth = 1000, fill = "blue", color = "black", alpha = 0.7) +
-  labs(title = "Read Depth Distribution", x = "Read Depth", y = "Count") +
-  theme_minimal()
+# only keep fecal samples and remove Final_washout
+fecal_data.ps <- subset_samples(AMR_data.ps, Sample_Type == "Fecal")
+clean_fecal_data.ps <- subset_samples(fecal_data.ps, Combined_order != "Final_washout")
+clean_fecal_data.ps <- subset_samples(clean_fecal_data.ps, col_time  != "Washout")
+clean_fecal_data.ps <- prune_taxa(taxa_sums(clean_fecal_data.ps) > 0, clean_fecal_data.ps)
+any(taxa_sums(clean_fecal_data.ps)==0) # QUADRUPLE CHECKING - nope good.
 
 
-#################################################################################
-# Subset data by sample type
-fecal_ps <- subset_samples(AMR_data.ps, Sample_Type == "Fecal")
-beef_ps <- subset_samples(AMR_data.ps, Sample_Type == "Beef sample")
+sample_data(clean_fecal_data.ps)$Combined_order <- factor(sample_data(clean_fecal_data.ps)$Combined_order, levels = c("Start_CONV","Midpoint_CONV",
+                                                                                                          "End_CONV","Start_RWA","Midpoint_RWA","End_RWA"))
+sample_data(clean_fecal_data.ps)$trt_id        
+sample_data(clean_fecal_data.ps)$col_time 
+sample_data(clean_fecal_data.ps)$Participant_ID <- as.factor(sample_data(clean_fecal_data.ps)$Participant_ID)
 
-# Extract read depths for each subset
-fecal_read_depths <- sample_sums(fecal_ps)
-beef_read_depths <- sample_sums(beef_ps)
+# One way is to aggregate to group level first
+#group_clean_fecal_data.ps <- tax_glom(clean_fecal_data.ps, taxrank = "Species")
+# Remove taxa with no counts
+#group_clean_fecal_data.ps <- prune_taxa(taxa_sums(group_clean_fecal_data.ps) > 0, group_clean_fecal_data.ps)
 
-# Summary statistics for Fecal samples
-cat("FECAL SAMPLE METRICS:\n")
-cat("Median Read Depth:", median(fecal_read_depths), "\n") #359526.5
-cat("Min Read Depth:", min(fecal_read_depths), "\n")#234902
-cat("Max Read Depth:", max(fecal_read_depths), "\n") #922839
-cat("Mean Read Depth:", mean(fecal_read_depths), "\n") #401861
-cat("Standard Deviation of Read Depth:", sd(fecal_read_depths), "\n\n") #137591
-
-# Summary statistics for Beef samples
-cat("BEEF SAMPLE METRICS:\n")
-cat("Median Read Depth:", median(beef_read_depths), "\n") #92974
-cat("Min Read Depth:", min(beef_read_depths), "\n") #4704
-cat("Max Read Depth:", max(beef_read_depths), "\n") #201663
-cat("Mean Read Depth:", mean(beef_read_depths), "\n") # 93560.66
-cat("Standard Deviation of Read Depth:", sd(beef_read_depths), "\n") #46213.26
-
-# Create histograms for Fecal and Beef Read Depths
-fecal_plot <- ggplot(data.frame(Read_Depth = fecal_read_depths), aes(x = Read_Depth)) +
-  geom_histogram(binwidth = 1000, fill = "blue", color = "black", alpha = 0.7) +
-  labs(title = "Fecal Sample Read Depth Distribution", x = "Read Depth", y = "Count") +
-  theme_minimal()
-
-beef_plot <- ggplot(data.frame(Read_Depth = beef_read_depths), aes(x = Read_Depth)) +
-  geom_histogram(binwidth = 1000, fill = "red", color = "black", alpha = 0.7) +
-  labs(title = "Beef Sample Read Depth Distribution", x = "Read Depth", y = "Count") +
-  theme_minimal()
-
-# Display histograms
-fecal_plot
-beef_plot
+# Trim taxa
+#filtered_fecal_data_noSNP_group <- preDA(fecal_data_noSNP_group, min.samples=2, min.reads = 1) # 10% of samples (77/154)
+# 203 taxa left
+#tax_table(clean_fecal_data.ps)$group
+# Change the most specific 
+#colnames(phyloseq::tax_table(clean_fecal_data.ps))[4] <- "Species"
 
 
+# ANCOM_feces_output = ancombc2(data = clean_fecal_data.ps, assay_name = "counts", tax_level = "Species",
+#                               fix_formula = "Combined_order + participant_id + treatment_order",
+#                               p_adj_method = "holm", 
+#                               group = "Combined_order", struc_zero = TRUE, neg_lb = TRUE,verbose = TRUE,
+#                               global = TRUE, pairwise = TRUE, n_cl = 3)
 
-#################################
-#Deduplicated reads
 
-# Extract OTU table from phyloseq
-AMR_abundance <- otu_table(AMR_data.ps)
+ANCOM_feces_output = ancombc2(data = clean_fecal_data.ps, assay_name = "counts", tax_level = "group", 
+                                  fix_formula = "trt_id * col_time", rand_formula = "(1 | Participant_ID)",
+                                  p_adj_method = "holm", prv_cut = 0.0, lib_cut = 0, s0_perc = 0.0, struc_zero = TRUE, neg_lb = TRUE,
+                                  group = "trt_id", alpha = 0.05, n_cl = 2, verbose = TRUE,
+                                  global = TRUE, pairwise = FALSE,
+                                  dunnet = FALSE, trend = FALSE)
 
-# Sum deduplicated reads per sample
-dedup_reads_per_sample <- rowSums(AMR_abundance)
+str(ANCOM_feces_output)
+write.csv(ANCOM_feces_output$res, "ANCOMBC_AMR_feces_output_nofilter_w2wayInteraction_MM.csv")
 
-# Get median deduplicated reads for fecal and beef samples
-fecal_dedup_reads <- dedup_reads_per_sample[sample_data(AMR_data.ps)$Sample_Type == "Fecal"]
-beef_dedup_reads <- dedup_reads_per_sample[sample_data(AMR_data.ps)$Sample_Type == "Beef sample"]
+##Now Beef vs Feces
 
-# Calculate medians
-median_fecal_dedup <- median(fecal_dedup_reads)
-median_beef_dedup <- median(beef_dedup_reads)
+# Subset beef, feces, and remove midpoint samples and washout
+feces_v_beef_start_end_AMR.ps <- subset_samples(AMR_data.ps, Combined_order != "Midpoint_CONV" &  Combined_order != "Midpoint_RWA" &  Combined_order != "Final_Washout")
 
-# Print results
-cat("Median deduplicated reads (ARGs) in fecal samples:", median_fecal_dedup, "\n")
-cat("Median deduplicated reads (ARGs) in beef samples:", median_beef_dedup, "\n")
+# Run model
+ANCOM_feces_v_beef_output_AMR = ancombc2(data = feces_v_beef_start_end_AMR.ps, assay_name = "counts", tax_level = "group",
+                                     fix_formula = "Combined_order",
+                                     p_adj_method = "holm", 
+                                     group = "Combined_order", prv_cut = 0.0, lib_cut = 0, s0_perc = 0.0, struc_zero = TRUE, neg_lb = TRUE,
+                                     alpha = 0.05, n_cl = 2, verbose = TRUE,
+                                     global = FALSE, pairwise = FALSE,
+                                     dunnet = FALSE, trend = FALSE)
 
+# output model results
+write.csv(ANCOM_feces_v_beef_output_AMR$res, "ANCOMBC_AMR_ASVtoGroup_feces_v_beef_Combined_order_MM.csv")
+
+
+### Making figure for feces comparisons ####

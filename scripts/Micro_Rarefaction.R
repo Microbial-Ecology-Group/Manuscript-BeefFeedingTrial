@@ -1,143 +1,140 @@
-#Rarefaction
 
-#USE DIFFERENT PS OBJECT FOR AMR/MICRO/SNV
-#AMR- data_micro.ps
-#Micro- data_micro.ps
-#SNV- 
-#Not using SNV for publication, so not necessary per PM 7/16/2024
+Fecal_data_micro.ps <- subset_samples(data_micro.ps, sample_type=="Fecal" & Combined_order != "Final_Washout")
+
+Fecal_data_micro.ps <- prune_taxa(taxa_sums(Fecal_data_micro.ps) > 0, Fecal_data_micro.ps)
 
 
-# Extract the OTU table as a matrix
-otu_mat <- as(otu_table(data_micro.ps), "matrix")
+Fecal_data_micro.ps.df <- as(sample_data(Fecal_data_micro.ps),"data.frame")
+Fecal_data_micro.ps.dist <- vegdist(t(otu_table(Fecal_data_micro.ps)), method = "bray")
+Fecal_data_micro.ps.ord <- vegan::metaMDS(comm = t(otu_table(Fecal_data_micro.ps)), distance = "bray", try = 10, trymax = 100, autotransform = F)
+# plt_Combined_order <- plot_ordination(Fecal_data_micro.ps, Fecal_data_micro.ps.ord, color = "Combined_order", shape = "Combined_order") +
+#   theme_bw() +
+#   labs(title ="Combined_order") +
+#   stat_ellipse(aes(fill= Combined_order), geom="polygon", alpha = 0.25) +
+#   theme(legend.position = "right",
+#         plot.margin = unit(c(0.1,0.5,0.5,0.5), "cm"),
+#         strip.background = element_rect(fill= "grey91", size = 1.0),
+#         strip.text = element_text(size =22, colour = "black"),
+#         axis.text = element_text(size = 14, colour = "black"),
+#         axis.title = element_text(size = 24),
+#         axis.ticks = element_line(colour = "black", linewidth = 0.7),
+#         plot.title = element_text(size = 30),
+#         panel.border = element_rect(colour = "black", linewidth = 1.0),
+#         panel.grid.major.x = element_blank(),
+#         panel.grid.minor.y = element_blank())
+# plt_Combined_order 
 
-# Ensure that samples are rows and OTUs are columns
-if (taxa_are_rows(data_micro.ps)) {
-  otu_mat <- t(otu_mat)
-}
-
-# Subset Fecal Samples
-fecal_subset <- subset_samples(data_micro.ps, sample_type == "Fecal")
-otu_mat_fecal <- as(otu_table(fecal_subset), "matrix")
-
-# Ensure that samples are rows and OTUs are columns for the subset
-if (taxa_are_rows(fecal_subset)) {
-  otu_mat_fecal <- t(otu_mat_fecal)
-}
-
-# Compute the rarefaction curves for fecal samples
-rarecurves_fecal <- rarecurve(otu_mat_fecal, step = 50, sample = min(rowSums(otu_mat_fecal)), label = FALSE)
-
-# Initialize an empty data frame to collect the results for fecal samples
-rarecurve_df_fecal <- data.frame(Sample = character(), Reads = integer(), Species = numeric(), stringsAsFactors = FALSE)
-
-# Extract rarefaction curve data for fecal samples
-for (i in seq_along(rarecurves_fecal)) {
-  curve <- rarecurves_fecal[[i]]
-  subsamples <- attr(curve, "Subsample")
-  species_counts <- as.numeric(curve)
-  sample_name <- if (is.null(names(rarecurves_fecal)[i])) paste("Sample", i) else names(rarecurves_fecal)[i]
-  
-  # Create a temporary data frame for the current sample
-  temp_df <- data.frame(Sample = rep(sample_name, length(subsamples)), Reads = subsamples, Species = species_counts)
-  # Combine with the main data frame
-  rarecurve_df_fecal <- rbind(rarecurve_df_fecal, temp_df)
-}
-
-# Apply a cutoff to filter reads up to 150,000
-#Four samples had more than 150,000 reads
-cutoff_reads <- 150000
-rarecurve_df_fecal_filtered <- rarecurve_df_fecal[rarecurve_df_fecal$Reads <= cutoff_reads, ]
-
-# Create the rarefaction curve plot for fecal samples with cutoff
-Micro_fecal <- ggplot(rarecurve_df_fecal_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  theme_minimal() +
-  labs(
-    title = "Fecal Samples",
-    x = "Number of Reads",
-    y = "Unique ASVs"
-  ) +
-  theme(legend.position = "none")
-Micro_fecal
+# permanova test of beta diversity, by Combined_order
+Fecal_data_micro.ps.adonis <- adonis2(Fecal_data_micro.ps.dist ~Combined_order, data = Fecal_data_micro.ps.df, permutations = 9999)
+Fecal_data_micro.ps.adonis #
 
 
+#adonis2(Fecal_data_micro.ps.dist ~ (trt * timepoint): treatment_order, strata=Fecal_data_micro.ps.df$participant_id , data = Fecal_data_micro.ps.df, permutations = 9999)
 
+#We tested whether or not there was a difference in rsponse depending on the order in which the subjects received the treatments (3 way interaction - not significant.)
 
-#Now Beef Samples
-
-# Subset Beef Samples
-beef_subset <- subset_samples(data_micro.ps, sample_type == "Beef sample")
-otu_mat_beef <- as(otu_table(beef_subset), "matrix")
-
-# Ensure that samples are rows and OTUs are columns for the subset
-if (taxa_are_rows(beef_subset)) {
-  otu_mat_beef <- t(otu_mat_beef)
-}
-
-# Compute the rarefaction curve
-rarecurves_beef <- rarecurve(otu_mat_beef, step = 50, sample = min(rowSums(otu_mat_beef)), label = FALSE)
-
-#empty data frame to collect the results for beef samples
-rarecurve_df_beef <- data.frame(Sample = character(), Reads = integer(), Species = numeric(), stringsAsFactors = FALSE)
-
-# Extract rarefaction curve data
-for (i in seq_along(rarecurves_beef)) {
-  curve <- rarecurves_beef[[i]]
-  subsamples <- attr(curve, "Subsample")
-  species_counts <- as.numeric(curve)
-  sample_name <- if (is.null(names(rarecurves_beef)[i])) paste("Sample", i) else names(rarecurves_beef)[i]
-  
-  # Create a temporary data frame
-  temp_df <- data.frame(Sample = rep(sample_name, length(subsamples)), Reads = subsamples, Species = species_counts)
-  # Combine with the main data frame
-  rarecurve_df_beef <- rbind(rarecurve_df_beef, temp_df)
-}
-
-# Apply a cutoff to filter reads up to 2e5
-cutoff_reads <- 150000
-rarecurve_df_beef_filtered <- rarecurve_df_beef[rarecurve_df_beef$Reads <= cutoff_reads, ]
-
-# Create the rarefaction curve plot for beef samples with cutoff
-Micro_beef <- ggplot(rarecurve_df_beef_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  theme_minimal() +
-  labs(
-    title = "Beef Samples",
-    x = "Number of Reads",
-    y = "Unique ASVs"
-  ) +
-  theme(legend.position = "none")
-Micro_beef
-
-#Now, plot together in a panel
-#Combine plots into panel for publication
-# Combine the "Micro_fecal" and "Micro_beef" plots side by side without the legend
-micro_combined <- plot_grid(
-  Micro_fecal + theme(legend.position = "none"), 
-  Micro_beef + theme(legend.position = "none"), 
-  ncol = 2
+# Full model, global test
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt * timepoint * treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = NULL
+)
+# Full model, by margin
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt * timepoint * treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = "margin"
 )
 
-# Add a title above the combined plots
-micro_final <- plot_grid(
-  ggdraw() + draw_label("Microbiome Rarefaction Curves", size = 18),
-  micro_combined,
-  ncol = 1,
-  rel_heights = c(0.1, 1)
+# no significance in three way interaction
+# now specify each term individually without the three way interaction
+# Global test
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint + treatment_order + trt:timepoint + trt:treatment_order + timepoint:treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = NULL
+)
+# By margin
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint + treatment_order + trt:timepoint + trt:treatment_order + timepoint:treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = "margin"
 )
 
-# Display the final plot
-micro_final
+# No significant terms in model, reduce further to only include fixed effects and interaction between trt and timepoint
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint + treatment_order + trt:timepoint,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = "margin"
+)
 
 
-#Secondary curve with individual sample labels because the beef plot has some interesting curves
-Micro_beef <- ggplot(rarecurve_df_beef, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  geom_text_repel(aes(label = Sample), 
-                  size = 3) +
-  theme_minimal() +
-  labs(title = "Microbiome Rarefaction Curve (Beef Samples)", 
-       x = "Number of Reads", 
-       y = "Unique Species") +
-  theme(legend.position = "none")
-Micro_beef
+# No significance, only keep fixed effects
+# Now we can remove the two way interactions
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint + treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = "margin"
+)
+
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint + treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = "margin"
+)
+
+pairwise.adonis(Fecal_data_micro.ps.dist, Fecal_data_micro.ps.df$timepoint, perm = 9999, p.adjust.m = "BH")
+
+pairwise.adonis(Fecal_data_micro.ps.dist, Fecal_data_micro.ps.df$Combined_order, perm = 9999, p.adjust.m = "BH")
+
+
+bd_order <- betadisper(Fecal_data_micro.ps.dist,
+                       group = Fecal_data_micro.ps.df$timepoint,
+                       )
+
+permutest(bd_order, permutations = 9999)
+TukeyHSD(bd_order)
+plot(bd_order)
+
+
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint + treatment_order,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = NULL
+)
+
+# no significance by treatment_order, just use two fixed effects
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint ,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = NULL
+)
+
+adonis2(
+  Fecal_data_micro.ps.dist ~ trt + timepoint ,
+  data   = Fecal_data_micro.ps.df,
+  strata = Fecal_data_micro.ps.df$participant_id,
+  permutations = 9999,
+  by = "margin"
+)
+
+
+

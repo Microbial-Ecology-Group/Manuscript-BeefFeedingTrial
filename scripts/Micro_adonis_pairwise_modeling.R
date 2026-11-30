@@ -1,116 +1,280 @@
-library(vegan)
+################################################################################
+# FECAL AMR PERMANOVA — GROUP LEVEL, RELATIVE ABUNDANCE
+################################################################################
+
+# SNP genes excluded
+Fecal_AMR_data.ps <- subset_samples(
+  data_noSNP,
+  Sample_Type == "Fecal" & col_time != "Washout"
+)
+
+
+Fecal_AMR_data.ps <- prune_taxa(
+  taxa_sums(Fecal_AMR_data.ps) > 0,
+  Fecal_AMR_data.ps
+)
+
+# Agglomerate 
+Fecal_AMR_data.ps <- tax_glom(
+  Fecal_AMR_data.ps,
+  taxrank = "group",
+  NArm = TRUE
+)
+
+
+Fecal_AMR_data.ps <- prune_samples(
+  sample_sums(Fecal_AMR_data.ps) > 0,
+  Fecal_AMR_data.ps
+)
+
+# Transform group-level counts to relative abundance
+Fecal_AMR_data.ps <- transform_sample_counts(
+  Fecal_AMR_data.ps,
+  function(x) x / sum(x)
+)
+
+# Extract metadata
+Fecal_AMR_data.ps.df <- as(
+  sample_data(Fecal_AMR_data.ps),
+  "data.frame"
+)
+
+# Calculate Bray-Curtis distances
+Fecal_AMR_data.ps.dist <- phyloseq::distance(
+  Fecal_AMR_data.ps,
+  method = "bray"
+)
+
+# NMDS ordination
+Fecal_AMR_data.ps.ord <- vegan::metaMDS(
+  Fecal_AMR_data.ps.dist,
+  try = 10,
+  trymax = 100
+) 
+
+# permanova test of beta diversity, by Combined_order
+Fecal_AMR_data.ps.adonis <- adonis2(Fecal_AMR_data.ps.dist ~Combined_order, data = Fecal_AMR_data.ps.df, permutations = 9999)
+Fecal_AMR_data.ps.adonis #
+
+
+#adonis2(Fecal_AMR_data.ps.dist ~ (trt_id * col_time): treatment_order, strata=Fecal_AMR_data.ps.df$Participant_ID , data = Fecal_AMR_data.ps.df, permutations = 9999)
+
+#We tested whether or not there was a difference in rsponse depending on the order in which the subjects received the treatments (3 way interaction - not significant.)
+
+# Full model, global test
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id * col_time * treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = NULL
+)
+# Full model, by margin
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id * col_time * treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+# no significance in three way interaction
+# now specify each term individually without the three way interaction
+# Global test
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order + trt_id:col_time + trt_id:treatment_order + col_time:treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = NULL
+)
+# By margin
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order + trt_id:col_time + trt_id:treatment_order + col_time:treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+# trt_id:treatment_order was nearly significant, reduce further to only include fixed effects and interaction between trt_id and col_time
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order + trt_id:col_time + trt_id:treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+# no Significance, but "trt_id:treatment_order" was close to significant (p = 0.07)
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order + treatment_order:trt_id,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order + treatment_order:col_time,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+
+# 
+# Now we can remove the two way interactions
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = NULL
+)
+
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time + treatment_order,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+#  try to use just two fixed effects
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time ,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = NULL
+)
+
+adonis2(
+  Fecal_AMR_data.ps.dist ~ trt_id + col_time ,
+  data   = Fecal_AMR_data.ps.df,
+  strata = Fecal_AMR_data.ps.df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+adonis2(
+  both_amr_dist ~ Washout.Arm + Timepoint,
+  data = both_amr_df,
+  strata = both_amr_df$Participant_ID,
+  permutations = 9999,
+  by = "terms"
+)
+adonis2(
+  both_micro_dist ~ Washout.Arm + Timepoint,
+  data = both_micro_df,
+  strata = both_micro_df$participant_id,
+  permutations = 9999,
+  by = "terms"
+)
+
+adonis2(
+  both_amr_dist ~ trt_id_washout + Timepoint,
+  data = both_amr_df,
+  strata = both_amr_df$Participant_ID,
+  permutations = 9999,
+  by = "margin"
+)
+
+adonis2(
+  both_micro_dist ~ trt2 + Timepoint,
+  data = both_micro_df,
+  strata = both_micro_df$participant_id,
+  permutations = 9999,
+  by = "margin"
+)
+
+colnames(sample_data(AMR_data.ps))
+colnames(sample_data(data_micro.ps))
+
+table(sample_data(AMR_data.ps)$Pre_Collapse, useNA = "ifany")
+table(sample_data(data_micro.ps)$timepoint, useNA = "ifany")
+library(phyloseq)
 library(dplyr)
-library(purrr)
-library(tidyr)
-library(tibble)
 
-# Distance and metadata you already have:
-# Fecal_data_micro.ps.dist
-# Fecal_data_micro.ps.df
-
-# Make sure timepoint is a factor
-Fecal_data_micro.ps.df$timepoint <- factor(Fecal_data_micro.ps.df$timepoint)
-
-# All unique timepoints
-tp_levels <- levels(Fecal_data_micro.ps.df$timepoint)
-
-# All pairwise combinations of timepoints
-tp_pairs <- combn(tp_levels, 2, simplify = FALSE)
-
-pairwise_timepoint <- map_dfr(tp_pairs, function(tp_pair) {
-  # Subset metadata to the two timepoints
-  idx  <- Fecal_data_micro.ps.df$timepoint %in% tp_pair
-  meta_sub <- droplevels(Fecal_data_micro.ps.df[idx, ])
-  
-  # Subset distance matrix to those samples
-  dist_mat  <- as.matrix(Fecal_data_micro.ps.dist)
-  dist_sub  <- dist_mat[idx, idx]
-  dist_sub  <- as.dist(dist_sub)
-  
-  # PERMANOVA with same structure (trt + timepoint + treatment_order),
-  # but only 2 levels of timepoint now; keep strata for repeated measures
-  ad <- adonis2(
-    dist_sub ~ trt + timepoint + treatment_order,
-    data   = meta_sub,
-    strata = meta_sub$participant_id,
-    permutations = 9999,
-    by = "margin"
-  )
-  
-  # Extract the row for timepoint
-  row_tp <- ad["timepoint", , drop = FALSE]
-  
-  tibble(
-    timepoint1 = tp_pair[1],
-    timepoint2 = tp_pair[2],
-    Df         = row_tp$Df,
-    SumOfSqs   = row_tp$SumOfSqs,
-    R2         = row_tp$R2,
-    F          = row_tp$F,
-    p          = row_tp$`Pr(>F)`
-  )
-})
-
-# Optional: adjust for multiple testing
-pairwise_timepoint <- pairwise_timepoint %>%
-  mutate(p_adj = p.adjust(p, method = "BH"))
-
-pairwise_timepoint
-
-###
-####
-### By treatment ####
-####
-###
-
-
-trt_levels <- levels(as.factor(Fecal_data_micro.ps.df$trt))
-
-pairwise_timepoint_by_trt <- map_dfr(trt_levels, function(tt) {
-  # subset to one treatment
-  df_tt <- Fecal_data_micro.ps.df %>% filter(trt == tt)
-  idx   <- rownames(Fecal_data_micro.ps.df) %in% rownames(df_tt)
-  
-  dist_mat <- as.matrix(Fecal_data_micro.ps.dist)
-  dist_tt  <- as.dist(dist_mat[idx, idx])
-  
-  # timepoint pairs within this treatment
-  tp_levels <- levels(droplevels(df_tt$timepoint))
-  tp_pairs  <- combn(tp_levels, 2, simplify = FALSE)
-  
-  map_dfr(tp_pairs, function(tp_pair) {
-    sel <- df_tt$timepoint %in% tp_pair
-    meta_sub <- droplevels(df_tt[sel, ])
-    
-    dist_mat_sub <- as.matrix(dist_tt)
-    dist_sub     <- as.dist(dist_mat_sub[sel, sel])
-    
-    ad <- adonis2(
-      dist_sub ~ timepoint + treatment_order,
-      data   = meta_sub,
-      strata = meta_sub$participant_id,
-      permutations = 9999,
-      by = "margin"
+count_participants <- function(ps) {
+  data.frame(phyloseq::sample_data(ps)) %>%
+    dplyr::group_by(Timepoint) %>%
+    dplyr::summarise(
+      Samples = dplyr::n(),
+      Participants = dplyr::n_distinct(Participant_ID),
+      .groups = "drop"
     )
-    
-    row_tp <- ad["timepoint", , drop = FALSE]
-    
-    tibble(
-      trt        = tt,
-      timepoint1 = tp_pair[1],
-      timepoint2 = tp_pair[2],
-      Df         = row_tp$Df,
-      SumOfSqs   = row_tp$SumOfSqs,
-      R2         = row_tp$R2,
-      F          = row_tp$F,
-      p          = row_tp$`Pr(>F)`
-    )
-  })
-})
+}
 
-pairwise_timepoint_by_trt <- pairwise_timepoint_by_trt %>%
-  group_by(trt) %>%
-  mutate(p_adj = p.adjust(p, "BH")) %>%
-  ungroup()
+count_participants(AMR_data.ps)
+count_participants(data_noSNP)
+count_participants(data_micro.ps)
 
-pairwise_timepoint_by_trt
+# AMR
+data.frame(sample_data(AMR_data.ps)) %>%
+  dplyr::group_by(Pre_Collapse) %>%
+  dplyr::summarise(
+    Samples = dplyr::n(),
+    Participants = dplyr::n_distinct(Participant_ID),
+    .groups = "drop"
+  ) %>%
+  print(n = Inf)
+
+# Microbiome
+data.frame(sample_data(data_micro.ps)) %>%
+  dplyr::group_by(timepoint) %>%
+  dplyr::summarise(
+    Samples = dplyr::n(),
+    Participants = dplyr::n_distinct(participant_id),
+    .groups = "drop"
+  )
+amr <- data.frame(phyloseq::sample_data(AMR_data.ps))
+
+
+micro <- data.frame(phyloseq::sample_data(data_micro.ps))
+
+micro %>%
+  dplyr::filter(
+    sample_type == "Fecal",
+    !is.na(participant_id)
+  ) %>%
+  dplyr::group_by(participant_id) %>%
+  dplyr::summarise(
+    Timepoints = paste(sort(unique(as.character(Timepoint))), collapse = ", "),
+    n_samples = dplyr::n(),
+    .groups = "drop"
+  ) %>%
+  print(n = Inf)
+
+amr %>%
+  dplyr::filter(
+    Sample_Type == "Fecal",
+    !is.na(Participant_ID),
+    Participant_ID != ""
+  ) %>%
+  dplyr::group_by(Participant_ID) %>%
+  dplyr::summarise(
+    Timepoints = paste(sort(unique(as.character(Timepoint))), collapse = ", "),
+    n_samples = dplyr::n(),
+    .groups = "drop"
+  ) %>%
+  print(n = Inf)
+
+
+
+micro <- data.frame(phyloseq::sample_data(data_micro.ps))
+
+micro %>%
+  dplyr::filter(
+    sample_type == "Fecal",
+    !is.na(participant_id)
+  ) %>%
+  dplyr::group_by(participant_id) %>%
+  dplyr::summarise(
+    Timepoints = paste(sort(unique(as.character(Timepoint))), collapse = ", "),
+    n_samples = dplyr::n(),
+    .groups = "drop"
+  ) %>%
+  print(n = Inf)
+

@@ -1,158 +1,89 @@
-#Rarefaction
+read_depths <- sample_sums(AMR_data.ps)
 
-#Not using SNV for publication, so not necessary per PM 7/16/2024
+# Summary statistics
+summary(read_depths)
+
+# More specific calculations
+median_read_depth <- median(read_depths) #320988
+min_read_depth <- min(read_depths) #4704
+max_read_depth <- max(read_depths) #922839
+mean_read_depth <- mean(read_depths) #313367
+sd_read_depth <- sd(read_depths) #183357
+
+# Print results
+cat("Median Read Depth:", median_read_depth, "\n")
+cat("Min Read Depth:", min_read_depth, "\n")
+cat("Max Read Depth:", max_read_depth, "\n")
+cat("Mean Read Depth:", mean_read_depth, "\n")
+cat("Standard Deviation of Read Depth:", sd_read_depth, "\n")
+
+# Create a histogram
+ggplot(data.frame(Read_Depth = read_depths), aes(x = Read_Depth)) +
+  geom_histogram(binwidth = 1000, fill = "blue", color = "black", alpha = 0.7) +
+  labs(title = "Read Depth Distribution", x = "Read Depth", y = "Count") +
+  theme_minimal()
 
 
-# Extract the OTU table as a matrix
-otu_mat <- as(otu_table(AMR_data.ps), "matrix")
+#################################################################################
+# Subset data by sample type
+fecal_ps <- subset_samples(AMR_data.ps, Sample_Type == "Fecal")
+beef_ps <- subset_samples(AMR_data.ps, Sample_Type == "Beef sample")
 
-# Ensure that samples are rows and OTUs are columns
-if (taxa_are_rows(AMR_data.ps)) {
-  otu_mat <- t(otu_mat)
-}
+# Extract read depths for each subset
+fecal_read_depths <- sample_sums(fecal_ps)
+beef_read_depths <- sample_sums(beef_ps)
 
-# Subset Fecal Samples
-fecal_subset <- subset_samples(AMR_data.ps, Sample_Type == "Fecal")
-otu_mat_fecal <- as(otu_table(fecal_subset), "matrix")
+# Summary statistics for Fecal samples
+cat("FECAL SAMPLE METRICS:\n")
+cat("Median Read Depth:", median(fecal_read_depths), "\n") #359526.5
+cat("Min Read Depth:", min(fecal_read_depths), "\n")#234902
+cat("Max Read Depth:", max(fecal_read_depths), "\n") #922839
+cat("Mean Read Depth:", mean(fecal_read_depths), "\n") #401861
+cat("Standard Deviation of Read Depth:", sd(fecal_read_depths), "\n\n") #137591
 
-# Ensure that samples are rows and OTUs are columns for the subset
-if (taxa_are_rows(fecal_subset)) {
-  otu_mat_fecal <- t(otu_mat_fecal)
-}
+# Summary statistics for Beef samples
+cat("BEEF SAMPLE METRICS:\n")
+cat("Median Read Depth:", median(beef_read_depths), "\n") #92974
+cat("Min Read Depth:", min(beef_read_depths), "\n") #4704
+cat("Max Read Depth:", max(beef_read_depths), "\n") #201663
+cat("Mean Read Depth:", mean(beef_read_depths), "\n") # 93560.66
+cat("Standard Deviation of Read Depth:", sd(beef_read_depths), "\n") #46213.26
 
-# Compute the rarefaction curves for fecal samples
-rarecurves_fecal <- rarecurve(otu_mat_fecal, step = 50, sample = min(rowSums(otu_mat_fecal)), label = FALSE)
+# Create histograms for Fecal and Beef Read Depths
+fecal_plot <- ggplot(data.frame(Read_Depth = fecal_read_depths), aes(x = Read_Depth)) +
+  geom_histogram(binwidth = 1000, fill = "blue", color = "black", alpha = 0.7) +
+  labs(title = "Fecal Sample Read Depth Distribution", x = "Read Depth", y = "Count") +
+  theme_minimal()
 
-# Initialize an empty data frame to collect the results for fecal samples
-rarecurve_df_fecal <- data.frame(Sample = character(), Reads = integer(), Species = numeric(), stringsAsFactors = FALSE)
+beef_plot <- ggplot(data.frame(Read_Depth = beef_read_depths), aes(x = Read_Depth)) +
+  geom_histogram(binwidth = 1000, fill = "red", color = "black", alpha = 0.7) +
+  labs(title = "Beef Sample Read Depth Distribution", x = "Read Depth", y = "Count") +
+  theme_minimal()
 
-# Extract rarefaction curve data for fecal samples
-for (i in seq_along(rarecurves_fecal)) {
-  curve <- rarecurves_fecal[[i]]
-  subsamples <- attr(curve, "Subsample")
-  species_counts <- as.numeric(curve)
-  sample_name <- if (is.null(names(rarecurves_fecal)[i])) paste("Sample", i) else names(rarecurves_fecal)[i]
-  
-  # Create a temporary data frame for the current sample
-  temp_df <- data.frame(Sample = rep(sample_name, length(subsamples)), Reads = subsamples, Species = species_counts)
-  # Combine with the main data frame
-  rarecurve_df_fecal <- rbind(rarecurve_df_fecal, temp_df)
-}
-
-# Apply a cutoff to filter reads up to 150,000
-#Four samples had more than 150,000 reads
-cutoff_reads <- 100000
-rarecurve_df_fecal_filtered <- rarecurve_df_fecal[rarecurve_df_fecal$Reads <= cutoff_reads, ]
-
-# Create the rarefaction curve plot for fecal samples with cutoff
-AMR_fecal <- ggplot(rarecurve_df_fecal_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  theme_minimal() +
-  labs(
-    title = "Fecal Samples",
-    x = "Number of Reads",
-    y = "Unique ARGs"
-  ) +
-  theme(legend.position = "none") +
-  scale_x_continuous(
-    breaks = c(0,1000, 5000, 10000, 50000, 100000),
-    labels = c("0", "1k", "5k", "10k", "50k", "100k"))
-AMR_fecal
-
-#Bold the line at 5ok
-AMR_fecal <- ggplot(rarecurve_df_fecal_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  theme_minimal() +
-  labs(
-    title = "Fecal Samples",
-    x = "Number of Reads",
-    y = "Unique ARGs"
-  ) +
-  theme(legend.position = "none") +
-  scale_x_continuous(
-    breaks = c(0,1000, 5000, 10000, 50000, 100000),
-    labels = c("0", "1k", "5k", "10k", "50k", "100k")) +
-  geom_vline(xintercept = 1000, linetype = "solid", size = .75, color = "maroon")  # Bold vertical line at 50k
-
-AMR_fecal
+# Display histograms
+fecal_plot
+beef_plot
 
 
 
-#Now Beef Samples
+#################################
+#Deduplicated reads
 
-# Subset Beef Samples
-beef_subset <- subset_samples(AMR_data.ps, Sample_Type == "Beef sample")
-otu_mat_beef <- as(otu_table(beef_subset), "matrix")
+# Extract OTU table from phyloseq
+AMR_abundance <- otu_table(AMR_data.ps)
 
-# Ensure that samples are rows and OTUs are columns for the subset
-if (taxa_are_rows(beef_subset)) {
-  otu_mat_beef <- t(otu_mat_beef)
-}
+# Sum deduplicated reads per sample
+dedup_reads_per_sample <- rowSums(AMR_abundance)
 
-# Compute the rarefaction curve
-rarecurves_beef <- rarecurve(otu_mat_beef, step = 50, sample = min(rowSums(otu_mat_beef)), label = FALSE)
+# Get median deduplicated reads for fecal and beef samples
+fecal_dedup_reads <- dedup_reads_per_sample[sample_data(AMR_data.ps)$Sample_Type == "Fecal"]
+beef_dedup_reads <- dedup_reads_per_sample[sample_data(AMR_data.ps)$Sample_Type == "Beef sample"]
 
-#empty data frame to collect the results for beef samples
-rarecurve_df_beef <- data.frame(Sample = character(), Reads = integer(), Species = numeric(), stringsAsFactors = FALSE)
+# Calculate medians
+median_fecal_dedup <- median(fecal_dedup_reads)
+median_beef_dedup <- median(beef_dedup_reads)
 
-# Extract rarefaction curve data
-for (i in seq_along(rarecurves_beef)) {
-  curve <- rarecurves_beef[[i]]
-  subsamples <- attr(curve, "Subsample")
-  species_counts <- as.numeric(curve)
-  sample_name <- if (is.null(names(rarecurves_beef)[i])) paste("Sample", i) else names(rarecurves_beef)[i]
-  
-  # Create a temporary data frame
-  temp_df <- data.frame(Sample = rep(sample_name, length(subsamples)), Reads = subsamples, Species = species_counts)
-  # Combine with the main data frame
-  rarecurve_df_beef <- rbind(rarecurve_df_beef, temp_df)
-}
+# Print results
+cat("Median deduplicated reads (ARGs) in fecal samples:", median_fecal_dedup, "\n")
+cat("Median deduplicated reads (ARGs) in beef samples:", median_beef_dedup, "\n")
 
-# Apply a cutoff to filter reads up to 2e5
-cutoff_reads <- 150000
-rarecurve_df_beef_filtered <- rarecurve_df_beef[rarecurve_df_beef$Reads <= cutoff_reads, ]
-
-# Create the rarefaction curve plot for beef samples with cutoff
-AMR_beef <- ggplot(rarecurve_df_beef_filtered, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  theme_minimal() +
-  labs(
-    title = "Beef Samples",
-    x = "Number of Reads",
-    y = "Unique ARGs"
-  ) +
-  theme(legend.position = "none")
-AMR_beef
-
-#Now, plot together in a panel
-#Combine plots into panel for publication
-# Combine the "Micro_fecal" and "Micro_beef" plots side by side without the legend
-AMR_combined <- plot_grid(
-  AMR_fecal + theme(legend.position = "none"), 
-  AMR_beef + theme(legend.position = "none"), 
-  ncol = 2
-)
-
-# Add a title above the combined plots
-AMR_final <- plot_grid(
-  ggdraw() + draw_label("AMR Rarefaction Curves", size = 18, fontface = "bold"),
-  AMR_combined,
-  ncol = 1,
-  rel_heights = c(0.1, 1)
-)
-
-# Display the final plot
-AMR_final
-
-
-#Secondary curve with individual sample labels because the beef plot has some interesting curves
-Micro_beef <- ggplot(rarecurve_df_beef, aes(x = Reads, y = Species, group = Sample, color = Sample)) +
-  geom_line() +
-  geom_text_repel(aes(label = Sample), 
-                  size = 3) +
-  theme_minimal() +
-  labs(title = "Microbiome Rarefaction Curve (Beef Samples)", 
-       x = "Number of Reads", 
-       y = "Unique Species") +
-  theme(legend.position = "none")
-Micro_beef
